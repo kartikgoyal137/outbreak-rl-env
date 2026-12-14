@@ -4,6 +4,7 @@ import sys
 from outbreak.bots import BOTS, play_game
 from outbreak.metrics import format_table, summarise, sweep
 from outbreak.model import Status
+from outbreak.seeds import find_winnable_seeds, write_seed_file
 
 
 def _levels(text: str) -> list[int]:
@@ -16,6 +17,16 @@ def _levels(text: str) -> list[int]:
         raise argparse.ArgumentTypeError(f"levels must look like 3 or 0-9, got {text!r}")
     if not 0 <= lo <= hi <= 9:
         raise argparse.ArgumentTypeError(f"levels must be within 0-9, got {text!r}")
+    return list(range(lo, hi + 1))
+
+
+def _span(text: str) -> list[int]:
+    try:
+        lo, hi = (int(part) for part in text.split("-", 1))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a range like 0-399, got {text!r}")
+    if lo > hi:
+        raise argparse.ArgumentTypeError(f"range start must not exceed its end, got {text!r}")
     return list(range(lo, hi + 1))
 
 
@@ -50,6 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
     stats.add_argument("--seeds", type=_positive, default=20)
     stats.add_argument("--first-seed", type=int, default=0)
     stats.add_argument("--workers", type=_positive, default=1)
+
+    seeds = commands.add_parser("seeds", help="find winnable map seeds and write the seed lists")
+    seeds.add_argument("--candidates", type=_span, default=list(range(400)), metavar="0-399")
+    seeds.add_argument("--eval", type=_positive, default=50)
+    seeds.add_argument("--workers", type=_positive, default=1)
     return parser
 
 
@@ -62,6 +78,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"could not write the game log to {args.out}: {error}", file=sys.stderr)
             return 1
         print(status.value)
+        return 0
+    if args.command == "seeds":
+        winnable = find_winnable_seeds(args.candidates, workers=args.workers)
+        try:
+            data = write_seed_file(winnable, args.eval)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        print(f"{len(winnable)} of {len(args.candidates)} winnable; train {len(data['train'])}, eval {len(data['eval'])}")
         return 0
     if args.command == "stats":
         seeds = list(range(args.first_seed, args.first_seed + args.seeds))
