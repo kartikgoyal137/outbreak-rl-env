@@ -80,7 +80,7 @@ def test_opponent_block_before_and_after_detection():
         "cure_progress": 0.0,
     }
     g.world.authority.detected = True
-    g.world.authority.research_spent = 6000
+    g.world.authority.research_spent = g.world.authority.research_requirement / 2
     assert seat_view(g.world, "pathogen")["opponent"]["cure_progress"] == pytest.approx(0.5)
 
 

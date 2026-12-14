@@ -16,7 +16,7 @@ class Level:
     cost_inflation: float
 
 
-_UPPER_INFLATION = {6: 0.25, 7: 0.5, 8: 0.75, 9: 1.0}
+_UPPER_INFLATION = {3: 0.03, 4: 0.06, 5: 0.09, 6: 0.12, 7: 0.16, 8: 0.2, 9: 0.25}
 
 
 def _lerp(lo: float, hi: float, t: float) -> float:
@@ -35,14 +35,14 @@ def make_level(index: int) -> Level:
     t = index / 9
     return Level(
         index=index,
-        surveillance_start=_lerp(0.05, 0.30, t),
-        surveillance_growth=_lerp(0.0015, 0.004, t),
-        research_speed=_lerp(0.7, 1.8, t),
-        closure_air=_lerp(0.20, 0.03, t),
-        closure_sea=_lerp(0.30, 0.05, t),
-        closure_land=_lerp(0.40, 0.08, t),
+        surveillance_start=_lerp(0.12, 0.27, t),
+        surveillance_growth=_lerp(0.002, 0.004, t),
+        research_speed=_lerp(0.7, 2.4, t),
+        closure_air=_lerp(0.20, 0.13, t),
+        closure_sea=_lerp(0.30, 0.20, t),
+        closure_land=_lerp(0.40, 0.28, t),
         counter_strength=_lerp(0.5, 1.5, t),
-        reaction_delay=round(_lerp(14, 2, t)),
+        reaction_delay=round(_lerp(14, 5, t)),
         cost_inflation=_UPPER_INFLATION.get(index, 0.0),
     )
 
@@ -54,9 +54,9 @@ class Params:
     ramp_days: int = 10
     start_points: float = 6.0
     base_infectivity: float = 1.0
-    base_spread: float = 0.08
-    seed_size: int = 10
-    base_death: float = 0.01
+    base_spread: float = 0.30
+    seed_size: int = 100
+    base_death: float = 0.07
     gain_decade: float = 4.0
     gain_infect: float = 20.0
     gain_death: float = 40.0
@@ -68,7 +68,7 @@ class Params:
     vis_death: float = 3.0
     detect_base: float = 0.05
     lab_rate: float = 1.0
-    base_requirement: float = 12000.0
+    base_requirement: float = 7500.0
     collapse_share: float = 0.6
     escalation: int = 1
     max_suppression: float = 0.8

@@ -15,10 +15,10 @@ from outbreak.model import (
 from outbreak.params import DEFAULT_PARAMS, Params, make_level
 
 MIN_SPACING = 0.08
-ISOLATED_TRAFFIC = (0.02, 0.05)
-LAND_TRAFFIC = 0.5
-AIR_TRAFFIC = (0.1, 0.3)
-SEA_TRAFFIC = (0.05, 0.2)
+ISOLATED_TRAFFIC = (0.08, 0.2)
+LAND_TRAFFIC = 3.0
+AIR_TRAFFIC = (1.0, 3.0)
+SEA_TRAFFIC = (0.5, 2.0)
 
 
 def _place_points(rng: random.Random, n: int) -> list[tuple[float, float]]:

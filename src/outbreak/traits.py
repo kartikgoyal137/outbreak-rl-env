@@ -17,6 +17,7 @@ class Trait:
     d_lethality: float = 0.0
     d_rate: tuple[tuple[str, float], ...] = ()
     d_fit: tuple[tuple[str, float], ...] = ()
+    d_leak: tuple[tuple[str, float], ...] = ()
     d_requirement: float = 0.0
     d_drag: float = 0.0
     arms_counter: str | None = None
@@ -30,6 +31,7 @@ class Counter:
 
 
 _ROMAN = {1: "I", 2: "II", 3: "III"}
+CLOSED_BORDER_LEAK = {1: 0.15, 2: 0.35}
 
 
 def _channel(name: str, word: str, costs: tuple[int, int]) -> list[Trait]:
@@ -43,6 +45,7 @@ def _channel(name: str, word: str, costs: tuple[int, int]) -> list[Trait]:
                 base_cost=cost,
                 requires=(f"{name}_{tier - 1}",) if tier > 1 else (),
                 d_rate=((name, delta),),
+                d_leak=((name, CLOSED_BORDER_LEAK[tier]),),
                 arms_counter=f"c_{name}_{tier}",
             )
         )

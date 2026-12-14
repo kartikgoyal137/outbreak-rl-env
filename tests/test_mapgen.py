@@ -68,4 +68,4 @@ def test_has_isolated_regions(seed):
 def test_initial_pathogen_and_authority():
     w = generate_world(3, 4)
     assert w.pathogen.points == 6.0 and w.pathogen.start_region is None
-    assert w.authority.params == make_level(4) and w.authority.research_requirement == 12000.0
+    assert w.authority.params == make_level(4) and w.authority.research_requirement == w.params.base_requirement

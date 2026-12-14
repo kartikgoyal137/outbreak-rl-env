@@ -1,7 +1,7 @@
 import math
 import random
 
-from outbreak.model import OwnedTrait, Region, World, base_fit, base_rate
+from outbreak.model import OwnedTrait, Region, World, base_fit, base_leak, base_rate
 from outbreak.traits import TRAITS
 
 
@@ -30,6 +30,7 @@ def derive_stats(world: World) -> None:
     lethality = 0.0
     rate = base_rate()
     fit = base_fit()
+    leak = base_leak()
     requirement_mod = 0.0
     drag = 0.0
     for owned in pathogen.owned:
@@ -43,6 +44,8 @@ def derive_stats(world: World) -> None:
             rate[channel] += delta * scale
         for tag, delta in trait.d_fit:
             fit[tag] += delta * scale
+        for channel, delta in trait.d_leak:
+            leak[channel] += delta * scale
         requirement_mod += trait.d_requirement
         drag += trait.d_drag * scale
     pathogen.infectivity = infectivity
@@ -50,6 +53,7 @@ def derive_stats(world: World) -> None:
     pathogen.lethality = lethality
     pathogen.rate = rate
     pathogen.fit = fit
+    pathogen.leak = leak
     pathogen.requirement_mod = requirement_mod
     pathogen.drag = min(params.max_drag, drag)
 
@@ -79,9 +83,16 @@ def seed_between(world: World) -> list[int]:
     for route in world.routes:
         src = world.regions[route.src]
         dst = world.regions[route.dst]
-        if src.infected == 0 or not src.is_open(route.kind) or not dst.is_open(route.kind):
+        if src.infected == 0:
             continue
-        route.exposure += route.traffic * pathogen.rate[route.kind.value] * src.infected / src.population
+        flow = 1.0
+        if not src.is_open(route.kind) or not dst.is_open(route.kind):
+            flow = pathogen.leak[route.kind.value]
+            if flow <= 0.0:
+                continue
+        route.exposure += (
+            flow * route.traffic * pathogen.rate[route.kind.value] * src.infected / src.population
+        )
         while route.exposure >= 1.0:
             route.exposure -= 1.0
             first = not dst.ever_infected

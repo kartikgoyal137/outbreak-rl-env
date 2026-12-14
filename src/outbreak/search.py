@@ -3,7 +3,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from outbreak.game import Game
-from outbreak.model import Status, World
+from outbreak.model import Channel, Status, World
 from outbreak.shop import shop
 from outbreak.traits import TRAITS
 
@@ -17,6 +17,7 @@ SPREAD_ORDERS: dict[str, tuple[str, ...]] = {
     "land": ("land",),
     "fit": ("cold", "heat", "wealth", "rural"),
     "contagion": ("contagion",),
+    "reach": (),
 }
 
 
@@ -27,6 +28,7 @@ class Plan:
     harden_early: bool = False
     reshuffle_at: float = 0.5
     early_severity: int = 0
+    healthy_cap: float = 1.0
 
 
 PLAN_CHOICES: dict[str, tuple] = {
@@ -35,6 +37,7 @@ PLAN_CHOICES: dict[str, tuple] = {
     "harden_early": (False, True),
     "reshuffle_at": (0.5, 0.8, 2.0),
     "early_severity": (0, 1, 2, 3),
+    "healthy_cap": (1.0, 0.5, 0.2, 0.05),
 }
 
 
@@ -49,6 +52,16 @@ def _cheapest(options: list[tuple[str, int]]) -> str | None:
     if not options:
         return None
     return min(options, key=lambda pair: (pair[1], pair[0]))[0]
+
+
+def _channels_into_unreached(world: World) -> tuple[str, ...]:
+    kinds: list[str] = []
+    for route in world.routes:
+        if world.regions[route.dst].ever_infected or not world.regions[route.src].ever_infected:
+            continue
+        if route.kind.value not in kinds:
+            kinds.append(route.kind.value)
+    return tuple(sorted(kinds))
 
 
 def plan_purchase(world: World, plan: Plan) -> str | None:
@@ -71,13 +84,16 @@ def plan_purchase(world: World, plan: Plan) -> str | None:
             return choice
 
     reached = sum(1 for r in world.regions if r.ever_infected) / len(world.regions)
-    if reached < plan.strike_share:
+    healthy_share = sum(r.healthy for r in world.regions) / world.world_population()
+    if reached < plan.strike_share or healthy_share > plan.healthy_cap:
         owned_severity = sum(1 for o in pathogen.owned if o.trait_id.startswith("severity"))
         if owned_severity < plan.early_severity:
             choice = pick(("severity",))
             if choice is not None:
                 return choice
         preferred = SPREAD_ORDERS[plan.spread_order]
+        if plan.spread_order == "reach":
+            preferred = _channels_into_unreached(world)
         if preferred:
             choice = pick(preferred)
             if choice is not None:
@@ -117,13 +133,22 @@ def _variations(plan: Plan) -> list[Plan]:
 class SearchBot:
     name = "search"
 
-    def __init__(self, replan_every: int = 2) -> None:
+    def __init__(self, replan_every: int = 2, lookaheads_per_turn: int = 2) -> None:
         self.plan = Plan()
         self.replan_every = max(1, replan_every)
+        self.lookaheads_per_turn = lookaheads_per_turn
         self._planned_turn: int | None = None
+        self._lookahead_turn: int | None = None
+        self._lookaheads_used = 0
 
     def choose_start(self, world: World) -> int:
-        ranked = sorted(world.regions, key=lambda r: (-r.population, r.id))[:START_CANDIDATES]
+        by_size = sorted(world.regions, key=lambda r: (-r.population, r.id))
+        land = {rt.src for rt in world.routes if rt.kind is Channel.LAND}
+        gateways = {
+            rt.src for rt in world.routes if rt.kind is Channel.SEA and rt.dst not in land
+        } - {r.id for r in world.regions if r.id not in land}
+        ranked = by_size[:START_CANDIDATES] + [r for r in by_size if r.id in gateways][:START_CANDIDATES]
+        ranked = list({r.id: r for r in ranked}.values())
         best_id = ranked[0].id
         best_score = float("-inf")
         for region in sorted(ranked, key=lambda r: r.id):
@@ -136,10 +161,20 @@ class SearchBot:
                 best_id, best_score = region.id, score
         return best_id
 
+    def _candidates(self) -> list[Plan]:
+        if self._planned_turn is not None:
+            return _variations(self.plan)
+        grid = [
+            dataclasses.replace(self.plan, strike_share=share, spread_order=order)
+            for share in PLAN_CHOICES["strike_share"]
+            for order in PLAN_CHOICES["spread_order"]
+        ]
+        return list(dict.fromkeys([self.plan] + grid + _variations(self.plan)))
+
     def _improve(self, world: World) -> Plan:
         best = self.plan
         best_score = float("-inf")
-        for candidate in _variations(self.plan):
+        for candidate in self._candidates():
             score = _play_out(copy.deepcopy(world), candidate)
             if score > best_score:
                 best, best_score = candidate, score
@@ -151,4 +186,25 @@ class SearchBot:
         if due:
             self.plan = self._improve(world)
             self._planned_turn = world.turn
-        return plan_purchase(world, self.plan)
+        follow = plan_purchase(world, self.plan)
+        if self._lookahead_turn != world.turn:
+            self._lookahead_turn = world.turn
+            self._lookaheads_used = 0
+        if self._lookaheads_used >= self.lookaheads_per_turn:
+            return follow
+        self._lookaheads_used += 1
+        return self._lookahead(world, follow)
+
+    def _lookahead(self, world: World, follow: str | None) -> str | None:
+        best = follow
+        best_score = _play_out(copy.deepcopy(world), self.plan)
+        for trait, _, ok in shop(world):
+            if not ok or trait == follow:
+                continue
+            trial = Game(copy.deepcopy(world))
+            if trial.buy(trait) is not None:
+                continue
+            score = _play_out(trial.world, self.plan)
+            if score > best_score + 1e-9:
+                best, best_score = trait, score
+        return best

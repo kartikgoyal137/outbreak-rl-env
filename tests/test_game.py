@@ -7,7 +7,8 @@ from outbreak.model import Status
 
 def test_new_seeds_start_region():
     g = Game.new(1, 0, start_region=0)
-    assert g.world.regions[0].infected == 10 and g.world.pathogen.start_region == 0
+    assert g.world.regions[0].infected == g.world.params.seed_size
+    assert g.world.pathogen.start_region == 0
     assert g.world.regions[0].ever_infected
 
 

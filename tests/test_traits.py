@@ -28,7 +28,7 @@ def test_price_escalates_per_tree():
 
 def test_price_inflates_with_spread_on_upper_levels():
     p = Pathogen(points=0)
-    assert price(TRAITS["air_1"], p, DEFAULT_PARAMS, make_level(9), 0.5) == 11
+    assert price(TRAITS["air_1"], p, DEFAULT_PARAMS, make_level(9), 0.5) == 8
     assert price(TRAITS["air_1"], p, DEFAULT_PARAMS, make_level(0), 0.5) == 7
 
 

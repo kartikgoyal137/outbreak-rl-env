@@ -13,7 +13,16 @@ from outbreak.model import (
     Wealth,
     World,
 )
-from outbreak.params import DEFAULT_PARAMS, make_level
+from outbreak.params import Params, make_level
+
+PINNED = Params(
+    turn_days=12, max_turns=30, ramp_days=10, start_points=6.0, base_infectivity=1.0,
+    base_spread=0.08, seed_size=10, base_death=0.01, gain_decade=4.0, gain_infect=20.0,
+    gain_death=40.0, gain_region=1.5, severity_bonus=0.1, mutation_prob=0.002, vis_base=0.05,
+    vis_severity=0.15, vis_death=3.0, detect_base=0.05, lab_rate=1.0, base_requirement=12000.0,
+    collapse_share=0.6, escalation=1, max_suppression=0.8, max_drag=0.6, health_threshold=0.10,
+    funding_steps=(0.0, 0.02, 0.05, 0.10, 0.20, 0.35),
+)
 
 
 def _region(index: int, name: str) -> Region:
@@ -30,14 +39,14 @@ def two_regions() -> World:
     return World(
         seed=0,
         level=0,
-        params=DEFAULT_PARAMS,
+        params=PINNED,
         regions=[_region(0, "A"), _region(1, "B")],
         routes=[
             Route(Channel.LAND, 0, 1, 0.5),
             Route(Channel.LAND, 1, 0, 0.5),
         ],
-        pathogen=Pathogen(points=DEFAULT_PARAMS.start_points),
-        authority=Authority(params=make_level(0), research_requirement=DEFAULT_PARAMS.base_requirement),
+        pathogen=Pathogen(points=PINNED.start_points),
+        authority=Authority(params=make_level(0), research_requirement=PINNED.base_requirement),
         rng=random.Random(0),
     )
 

@@ -104,6 +104,10 @@ def base_rate() -> dict[str, float]:
     return {"land": 1.0, "air": 1.0, "sea": 1.0}
 
 
+def base_leak() -> dict[str, float]:
+    return {"land": 0.0, "air": 0.0, "sea": 0.0}
+
+
 def base_fit() -> dict[str, float]:
     return {
         "temperate": 1.0,
@@ -131,6 +135,7 @@ class Pathogen:
     lethality: float = 0.0
     rate: dict[str, float] = field(default_factory=base_rate)
     fit: dict[str, float] = field(default_factory=base_fit)
+    leak: dict[str, float] = field(default_factory=base_leak)
     requirement_mod: float = 0.0
     drag: float = 0.0
     visibility: float = 0.0

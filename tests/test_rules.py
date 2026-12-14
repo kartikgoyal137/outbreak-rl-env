@@ -191,3 +191,35 @@ def test_the_ten_starting_cases_are_not_paid(two_regions):
     w.pathogen.points = 0
     award_points(w, 0, 0, 0)
     assert w.pathogen.points == 0
+
+
+def test_channel_traits_leak_through_a_closed_border(two_regions):
+    w = two_regions
+    infect(w.regions[0], 250_000)
+    w.regions[1].land_open = False
+    derive_stats(w)
+    for _ in range(200):
+        seed_between(w)
+    assert w.regions[1].infected == 0 and w.pathogen.leak["land"] == 0.0
+    w.pathogen.owned.append(OwnedTrait("land_1", day=-100))
+    derive_stats(w)
+    assert w.pathogen.leak["land"] == pytest.approx(0.15)
+    w.pathogen.owned.append(OwnedTrait("land_2", day=-100))
+    derive_stats(w)
+    assert w.pathogen.leak["land"] == pytest.approx(0.5)
+    for _ in range(40):
+        seed_between(w)
+    assert w.regions[1].infected > 0
+
+
+def test_leak_is_slower_than_an_open_border(two_regions):
+    w = two_regions
+    infect(w.regions[0], 250_000)
+    w.pathogen.owned += [OwnedTrait("land_1", day=-100), OwnedTrait("land_2", day=-100)]
+    derive_stats(w)
+    seed_between(w)
+    open_gain = w.routes[0].exposure
+    w.routes[0].exposure = 0.0
+    w.regions[1].land_open = False
+    seed_between(w)
+    assert w.routes[0].exposure == pytest.approx(open_gain * 0.5)

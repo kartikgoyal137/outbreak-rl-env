@@ -9,14 +9,17 @@ from outbreak.authority import (
     update_surveillance_and_detection,
 )
 from outbreak.model import OwnedTrait
-from outbreak.params import DEFAULT_PARAMS
+from conftest import PINNED as DEFAULT_PARAMS
 
 
 def test_surveillance_rises(two_regions):
     w = two_regions
     w.day = 100
     update_surveillance_and_detection(w)
-    assert w.authority.surveillance == pytest.approx(0.05 + 0.0015 * 100)
+    level = w.authority.params
+    assert w.authority.surveillance == pytest.approx(
+        level.surveillance_start + level.surveillance_growth * 100
+    )
 
 
 def test_silent_pathogen_is_still_detected_when_widespread(two_regions):

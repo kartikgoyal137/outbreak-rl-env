@@ -58,6 +58,7 @@ def _pathogen_view(world: World) -> dict:
             "lethality": pathogen.lethality,
             "rate": dict(pathogen.rate),
             "fit": dict(pathogen.fit),
+            "leak": dict(pathogen.leak),
             "visibility": pathogen.visibility,
             "owned": [
                 {"trait": o.trait_id, "day": o.day, "mutated": o.mutated} for o in pathogen.owned
