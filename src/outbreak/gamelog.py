@@ -22,7 +22,7 @@ def _plain(obj: object) -> object:
         return {
             f.name: _plain(getattr(obj, f.name))
             for f in dataclasses.fields(obj)
-            if f.name != "rng"
+            if f.name != "rng" and not f.name.startswith("_")
         }
     if isinstance(obj, dict):
         return {str(k): _plain(v) for k, v in obj.items()}

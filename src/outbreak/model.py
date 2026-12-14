@@ -135,9 +135,12 @@ class Pathogen:
     drag: float = 0.0
     visibility: float = 0.0
     income_mark: float = 1.0
+    _owned_ids: set[str] = field(default_factory=set, repr=False, compare=False)
 
     def owns(self, trait_id: str) -> bool:
-        return any(o.trait_id == trait_id for o in self.owned)
+        if len(self._owned_ids) != len(self.owned):
+            self._owned_ids = {o.trait_id for o in self.owned}
+        return trait_id in self._owned_ids
 
 
 @dataclass
@@ -172,9 +175,25 @@ class World:
     status: Status = Status.RUNNING
     events: list[dict] = field(default_factory=list)
     events_seen: int = 0
+    _population: int = field(default=0, repr=False, compare=False)
+    _neighbours: dict | None = field(default=None, repr=False, compare=False)
 
     def world_population(self) -> int:
-        return sum(r.population for r in self.regions)
+        if self._population <= 0:
+            self._population = sum(r.population for r in self.regions)
+        return self._population
+
+    def neighbours(self) -> dict:
+        if self._neighbours is None:
+            out: dict = {c: {} for c in Channel}
+            for route in self.routes:
+                out[route.kind].setdefault(route.src, set()).add(route.dst)
+                out[route.kind].setdefault(route.dst, set()).add(route.src)
+            self._neighbours = {
+                kind: {node: tuple(sorted(linked)) for node, linked in table.items()}
+                for kind, table in out.items()
+            }
+        return self._neighbours
 
     def infected_share(self) -> float:
         total = self.world_population()

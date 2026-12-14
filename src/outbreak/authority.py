@@ -47,14 +47,6 @@ def update_surveillance_and_detection(world: World) -> bool:
     return False
 
 
-def _neighbours(world: World) -> dict[Channel, dict[int, set[int]]]:
-    out: dict[Channel, dict[int, set[int]]] = {c: {} for c in Channel}
-    for route in world.routes:
-        out[route.kind].setdefault(route.src, set()).add(route.dst)
-        out[route.kind].setdefault(route.dst, set()).add(route.src)
-    return out
-
-
 def _closure_threshold(world: World, channel: Channel) -> float:
     level = world.authority.params
     if channel is Channel.AIR:
@@ -82,29 +74,48 @@ def _collapse(world: World, region: Region) -> None:
     world.log("collapse", region.id, None)
 
 
-def _triggered(world: World, region: Region, neighbours, alarm: float, dead_share: float) -> list[str]:
+def _triggered(
+    world: World,
+    region: Region,
+    observed: list[float],
+    alarm: float,
+    dead_share: float,
+    skip: set[tuple[str, int]],
+) -> list[str]:
     params = world.params
+    taken = region.actions_taken
+    neighbours = world.neighbours()
     out: list[str] = []
+
+    def wanted(rule: str) -> bool:
+        return rule not in taken and (rule, region.id) not in skip
+
     for rule, channel in CLOSURES:
-        if not _has_facility(region, channel):
+        if not wanted(rule) or not _has_facility(region, channel):
             continue
         threshold = _closure_threshold(world, channel)
         linked = neighbours[channel].get(region.id, ())
-        nearby = max((observed_share(world, world.regions[j]) for j in linked), default=0.0)
+        nearby = max((observed[j] for j in linked), default=0.0)
         if nearby >= threshold or dead_share >= threshold:
             out.append(rule)
-    own = observed_share(world, region)
+    own = observed[region.id]
     for counter in COUNTERS.values():
-        if world.pathogen.owns(ARMED_BY[counter.id]) and own >= counter.threshold:
-            out.append(f"counter:{counter.id}")
-    if own >= params.health_threshold:
+        rule = f"counter:{counter.id}"
+        if wanted(rule) and own >= counter.threshold and world.pathogen.owns(ARMED_BY[counter.id]):
+            out.append(rule)
+    if wanted("health") and own >= params.health_threshold:
         out.append("health")
     for k, step in enumerate(params.funding_steps, start=1):
         if alarm < step:
             break
-        if k > 1 and f"fund:{k - 1}" not in region.actions_taken:
+        rule = f"fund:{k}"
+        if rule in taken:
+            continue
+        if k > 1 and f"fund:{k - 1}" not in taken:
             break
-        out.append(f"fund:{k}")
+        if wanted(rule):
+            out.append(rule)
+        break
     return out
 
 
@@ -145,16 +156,14 @@ def run_rules(world: World) -> None:
             _collapse(world, region)
     if not authority.detected:
         return
-    neighbours = _neighbours(world)
     dead_share = world.dead_share()
     alarm = max(compute_visibility(world), dead_share)
+    observed = [observed_share(world, region) for region in world.regions]
     queued = {(rule, region_id) for _, rule, region_id in authority.pending}
     for region in world.regions:
         if not region.standing:
             continue
-        for rule in _triggered(world, region, neighbours, alarm, dead_share):
-            if rule in region.actions_taken or (rule, region.id) in queued:
-                continue
+        for rule in _triggered(world, region, observed, alarm, dead_share, queued):
             authority.pending.append((world.day + authority.params.reaction_delay, rule, region.id))
             queued.add((rule, region.id))
     still_waiting: list[tuple[int, str, int]] = []
