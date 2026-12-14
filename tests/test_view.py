@@ -113,3 +113,16 @@ def test_other_seats():
         seat_view(g.world, "cure")
     with pytest.raises(ValueError):
         seat_view(g.world, "spectator")
+
+
+def test_world_level_funding_event_is_visible_without_regions():
+    g = Game.new(2, 9, 0)
+    g.world.pathogen.points = 500
+    g.step(["severity_1", "severity_2", "severity_3", "lethality_1"])
+    seen = []
+    while not g.done:
+        g.step([])
+        seen += [e for e in seat_view(g.world, "pathogen")["events"] if e["type"] == "funding"]
+    steps = [e["detail"] for e in seen]
+    assert steps and steps == sorted(set(steps)) and steps[0] == 1
+    assert all(e["region"] is None for e in seen)

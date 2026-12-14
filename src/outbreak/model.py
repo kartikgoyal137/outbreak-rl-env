@@ -148,6 +148,7 @@ class Authority:
     research_spent: float = 0.0
     research_requirement: float = 0.0
     pending: list[tuple[int, str, int]] = field(default_factory=list)
+    funding_announced: int = 0
 
     def progress(self) -> float:
         if self.research_requirement <= 0:

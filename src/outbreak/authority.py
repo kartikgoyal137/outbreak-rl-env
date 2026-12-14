@@ -129,6 +129,10 @@ def _apply(world: World, region: Region, rule: str) -> None:
         region.lethality_relief += HEALTH_RELIEF[region.wealth]
     elif rule.startswith("fund:"):
         region.labs_active = min(region.labs_max, region.labs_active + 1)
+        step = int(rule.split(":", 1)[1])
+        if step > world.authority.funding_announced:
+            world.authority.funding_announced = step
+            world.log("funding", None, step)
     region.actions_taken.add(rule)
     world.log("action", region.id, rule)
 
