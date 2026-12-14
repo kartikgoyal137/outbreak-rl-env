@@ -77,10 +77,17 @@ class ScriptBot:
         return cheapest(purchasable(view, lambda item: item["tree"] == tree))
 
 
+def _search_bot(seed: int) -> Bot:
+    from outbreak.search import SearchBot
+
+    return SearchBot()
+
+
 BOTS: dict[str, Callable[[int], Bot]] = {
     "pass": lambda seed: PassBot(),
     "random": lambda seed: RandomBot(seed),
     "script": lambda seed: ScriptBot(),
+    "search": _search_bot,
 }
 
 MAX_BUYS_PER_TURN = 26
