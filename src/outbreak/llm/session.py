@@ -1,6 +1,8 @@
 import json
+from pathlib import Path
 
 from outbreak.game import Game
+from outbreak.gamelog import make_header, record_turn, write_log
 from outbreak.llm import text
 from outbreak.model import Status
 from outbreak.params import DEFAULT_PARAMS, Params, make_level
@@ -166,6 +168,19 @@ class PathogenSession:
             f"MAP\n{text.map_overview(self.view())}\n"
         )
 
+    def write_log(self, path: str | Path, player: str) -> None:
+        if self.game is None:
+            raise ValueError("no game has started, so there is nothing to log")
+        header = make_header(self.game, player)
+        header.update(
+            mode=self.mode,
+            inspection_cap=self.inspection_cap,
+            no_action_count=self.no_action_count,
+            reward=self.reward(),
+            status=self.status,
+        )
+        write_log(path, header, self.turn_log)
+
     def note_reasoning(self, reasoning: str | None) -> None:
         if reasoning:
             self._reasoning.append(str(reasoning))
@@ -220,16 +235,15 @@ class PathogenSession:
         self._current = []
         report = self._report()
         self.turn_log.append(
-            {
-                "turn": result.turn,
-                "summary": report,
-                "tool_calls": self._turn_calls,
-                "reasoning": "\n".join(self._reasoning) or None,
-                "purchases": {
-                    "applied": list(result.applied),
-                    "rejected": [list(pair) for pair in result.rejected],
+            record_turn(
+                self.game,
+                result,
+                extras={
+                    "summary": report,
+                    "tool_calls": self._turn_calls,
+                    "reasoning": "\n".join(self._reasoning) or None,
                 },
-            }
+            )
         )
         self._turn_calls = []
         self._reasoning = []

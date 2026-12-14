@@ -4,6 +4,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
+import torch
 from sb3_contrib import MaskablePPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
@@ -78,8 +79,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--start-level", type=int, default=0)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args(argv)
 
+    torch.set_num_threads(max(1, args.threads))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     builders = [_make_env(args.start_level, rank) for rank in range(args.envs)]
