@@ -3,6 +3,7 @@ import json
 from enum import Enum
 from pathlib import Path
 
+import outbreak
 from outbreak.game import Game, TurnResult
 from outbreak.model import World
 from outbreak.view import seat_view
@@ -43,6 +44,7 @@ def make_header(game: Game, player: str) -> dict:
     world = game.world
     return {
         "log_version": LOG_VERSION,
+        "env_version": outbreak.__version__,
         "seed": world.seed,
         "level": world.level,
         "player": player,

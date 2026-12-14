@@ -2,7 +2,7 @@ import random
 from pathlib import Path
 from typing import Callable, Protocol
 
-from outbreak.game import Game
+from outbreak.game import Game, TurnResult
 from outbreak.gamelog import make_header, record_turn, write_log
 from outbreak.model import Status, World
 from outbreak.params import DEFAULT_PARAMS, Params
@@ -16,38 +16,27 @@ class Bot(Protocol):
 
     def choose_start(self, world: World) -> int: ...
 
-    def act(self, game: Game) -> list[str]: ...
+    def next_purchase(self, game: Game) -> str | None: ...
 
 
-class _Wallet:
-    def __init__(self, view: dict) -> None:
-        self.points = view["pathogen"]["points"]
-        self.owned = {o["trait"] for o in view["pathogen"]["owned"]}
-        self.items = {s["trait"]: s for s in view["shop"]}
-        self.picked: list[str] = []
-        self.extra: dict[str, int] = {}
+def purchasable(view: dict, allowed: Callable[[dict], bool] = lambda item: True) -> list[dict]:
+    return [item for item in view["shop"] if item["purchasable"] and allowed(item)]
 
-    def price(self, trait: str) -> int:
-        item = self.items[trait]
-        return item["price"] + self.extra.get(item["tree"], 0)
 
-    def options(self, allowed: Callable[[dict], bool]) -> list[str]:
-        out = []
-        for trait, item in self.items.items():
-            if trait in self.owned or not allowed(item):
-                continue
-            if not all(req in self.owned for req in item["requires"]):
-                continue
-            if self.price(trait) <= self.points:
-                out.append(trait)
-        return out
+def cheapest(items: list[dict]) -> str | None:
+    if not items:
+        return None
+    return min(items, key=lambda item: (item["price"], item["trait"]))["trait"]
 
-    def buy(self, trait: str) -> None:
-        self.points -= self.price(trait)
-        tree = self.items[trait]["tree"]
-        self.extra[tree] = self.extra.get(tree, 0) + 1
-        self.owned.add(trait)
-        self.picked.append(trait)
+
+class PassBot:
+    name = "pass"
+
+    def choose_start(self, world: World) -> int:
+        return 0
+
+    def next_purchase(self, game: Game) -> str | None:
+        return None
 
 
 class RandomBot:
@@ -59,14 +48,13 @@ class RandomBot:
     def choose_start(self, world: World) -> int:
         return self.rng.randrange(len(world.regions))
 
-    def act(self, game: Game) -> list[str]:
-        wallet = _Wallet(seat_view(game.world, "pathogen"))
-        while self.rng.random() < 0.5:
-            options = wallet.options(lambda item: True)
-            if not options:
-                break
-            wallet.buy(self.rng.choice(options))
-        return wallet.picked
+    def next_purchase(self, game: Game) -> str | None:
+        if self.rng.random() >= 0.5:
+            return None
+        options = purchasable(seat_view(game.world, "pathogen"))
+        if not options:
+            return None
+        return self.rng.choice(options)["trait"]
 
 
 class ScriptBot:
@@ -78,30 +66,47 @@ class ScriptBot:
         pool = connected or regions
         return max(pool, key=lambda r: (r["population"], -r["id"]))["id"]
 
-    def act(self, game: Game) -> list[str]:
+    def next_purchase(self, game: Game) -> str | None:
         view = seat_view(game.world, "pathogen")
-        wallet = _Wallet(view)
         if view["opponent"]["cure_progress"] >= RESHUFFLE_AT:
-            options = wallet.options(lambda item: item["trait"].startswith("reshuffle"))
-            if options:
-                wallet.buy(min(options, key=lambda t: (wallet.price(t), t)))
+            choice = cheapest(purchasable(view, lambda item: item["trait"].startswith("reshuffle")))
+            if choice is not None:
+                return choice
         everywhere = view["world"]["regions_infected"] >= len(view["regions"])
-        if everywhere:
-            allowed = lambda item: item["tree"] == "harm"
-        else:
-            allowed = lambda item: item["tree"] == "spread"
-        while True:
-            options = wallet.options(allowed)
-            if not options:
-                break
-            wallet.buy(min(options, key=lambda t: (wallet.price(t), t)))
-        return wallet.picked
+        tree = "harm" if everywhere else "spread"
+        return cheapest(purchasable(view, lambda item: item["tree"] == tree))
 
 
 BOTS: dict[str, Callable[[int], Bot]] = {
+    "pass": lambda seed: PassBot(),
     "random": lambda seed: RandomBot(seed),
     "script": lambda seed: ScriptBot(),
 }
+
+MAX_BUYS_PER_TURN = 26
+
+
+def run_game(
+    bot: Bot,
+    seed: int,
+    level: int,
+    params: Params = DEFAULT_PARAMS,
+    on_turn: Callable[[Game, TurnResult], None] | None = None,
+    on_start: Callable[[Game], None] | None = None,
+) -> Game:
+    start = bot.choose_start(Game.preview(seed, level, params))
+    game = Game.new(seed, level, start, params)
+    if on_start is not None:
+        on_start(game)
+    while not game.done:
+        for _ in range(MAX_BUYS_PER_TURN):
+            choice = bot.next_purchase(game)
+            if choice is None or game.buy(choice) is not None:
+                break
+        result = game.end_turn()
+        if on_turn is not None:
+            on_turn(game, result)
+    return game
 
 
 def play_game(
@@ -111,14 +116,17 @@ def play_game(
     params: Params = DEFAULT_PARAMS,
     log_path: str | Path | None = None,
 ) -> Status:
-    start = bot.choose_start(Game.preview(seed, level, params))
-    game = Game.new(seed, level, start, params)
-    header = make_header(game, bot.name) if log_path is not None else None
+    if log_path is None:
+        return run_game(bot, seed, level, params).world.status
+    header: dict = {}
     turns: list[dict] = []
-    while not game.done:
-        result = game.step(bot.act(game))
-        if log_path is not None:
-            turns.append(record_turn(game, result))
-    if log_path is not None:
-        write_log(log_path, header, turns)
+    game = run_game(
+        bot,
+        seed,
+        level,
+        params,
+        on_turn=lambda g, result: turns.append(record_turn(g, result)),
+        on_start=lambda g: header.update(make_header(g, bot.name)),
+    )
+    write_log(log_path, header, turns)
     return game.world.status

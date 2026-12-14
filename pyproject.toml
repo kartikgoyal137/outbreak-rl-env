@@ -1,7 +1,7 @@
 [project]
 name = "outbreak"
 version = "0.1.0"
-description = "Add your description here"
+description = "Turn-based outbreak strategy game simulator for RL training and LLM evaluation"
 authors = [
     { name = "kartikgoyal137", email = "kartikcodes137@gmail.com" }
 ]
@@ -16,3 +16,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+markers = ["slow: statistical balance tests"]
+addopts = "-m 'not slow'"

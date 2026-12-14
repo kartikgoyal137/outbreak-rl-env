@@ -2,6 +2,7 @@ import argparse
 import sys
 
 from outbreak.bots import BOTS, play_game
+from outbreak.metrics import format_table, summarise, sweep
 from outbreak.model import Status
 
 
@@ -42,6 +43,13 @@ def build_parser() -> argparse.ArgumentParser:
     sweep.add_argument("--bot", choices=sorted(BOTS), required=True)
     sweep.add_argument("--levels", type=_levels, default=list(range(10)), metavar="0-9")
     sweep.add_argument("--seeds", type=_positive, default=20)
+
+    stats = commands.add_parser("stats", help="per-level statistics over many seeds")
+    stats.add_argument("--bot", choices=sorted(BOTS), required=True)
+    stats.add_argument("--levels", type=_levels, default=list(range(10)), metavar="0-9")
+    stats.add_argument("--seeds", type=_positive, default=20)
+    stats.add_argument("--first-seed", type=int, default=0)
+    stats.add_argument("--workers", type=_positive, default=1)
     return parser
 
 
@@ -54,6 +62,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"could not write the game log to {args.out}: {error}", file=sys.stderr)
             return 1
         print(status.value)
+        return 0
+    if args.command == "stats":
+        seeds = list(range(args.first_seed, args.first_seed + args.seeds))
+        print(format_table(summarise(sweep(args.bot, args.levels, seeds, workers=args.workers))))
         return 0
     for level in args.levels:
         wins = sum(

@@ -41,10 +41,16 @@ def _end_status(world: World) -> Status:
     return Status.RUNNING
 
 
+def _cases(world: World) -> int:
+    return sum(r.infected + r.dead for r in world.regions)
+
+
 def advance_day(world: World) -> None:
     derive_stats(world)
-    new_infected = spread_within(world)
+    before = _cases(world)
+    spread_within(world)
     new_regions = seed_between(world)
+    new_infected = _cases(world) - before
     new_dead = apply_deaths(world)
     award_points(world, new_infected, new_dead, len(new_regions))
     maybe_mutate(world)
@@ -58,6 +64,8 @@ def advance_day(world: World) -> None:
 class Game:
     def __init__(self, world: World) -> None:
         self.world = world
+        self._applied: list[str] = []
+        self._rejected: list[tuple[str, str]] = []
 
     @staticmethod
     def preview(seed: int, level: int, params: Params = DEFAULT_PARAMS) -> World:
@@ -87,28 +95,32 @@ class Game:
     def done(self) -> bool:
         return self.world.status is not Status.RUNNING
 
+    def _require_running(self) -> None:
+        if self.done:
+            raise RuntimeError(
+                f"game is over ({self.world.status.value}); no further turns can be played"
+            )
+
     def shop(self) -> list[tuple[str, int, bool]]:
         return shop(self.world)
 
-    def step(self, purchases: list[str]) -> TurnResult:
+    def buy(self, trait_id: object) -> str | None:
+        self._require_running()
         world = self.world
-        if self.done:
-            raise RuntimeError(f"game is over ({world.status.value}); no further turns can be played")
+        reason = rejection_reason(world, trait_id)
+        if reason is not None:
+            self._rejected.append((trait_id if isinstance(trait_id, str) else repr(trait_id), reason))
+            return reason
+        world.pathogen.points -= current_price(world, trait_id)
+        world.pathogen.owned.append(OwnedTrait(trait_id, world.day))
+        world.pathogen.owned_count[TRAITS[trait_id].tree] += 1
+        self._applied.append(trait_id)
+        return None
+
+    def end_turn(self) -> TurnResult:
+        self._require_running()
+        world = self.world
         world.events_seen = len(world.events)
-        applied: list[str] = []
-        rejected: list[tuple[str, str]] = []
-        if isinstance(purchases, str):
-            purchases = [purchases]
-        for item in purchases or []:
-            reason = rejection_reason(world, item)
-            if reason is not None:
-                rejected.append((item if isinstance(item, str) else repr(item), reason))
-                continue
-            trait = TRAITS[item]
-            world.pathogen.points -= current_price(world, item)
-            world.pathogen.owned.append(OwnedTrait(item, world.day))
-            world.pathogen.owned_count[trait.tree] += 1
-            applied.append(item)
         for _ in range(world.params.turn_days):
             advance_day(world)
             if world.status is not Status.RUNNING:
@@ -116,16 +128,29 @@ class Game:
         world.turn += 1
         if world.status is Status.RUNNING and world.turn >= world.params.max_turns:
             world.status = Status.LOST_TIMEOUT
-        return TurnResult(
+        result = TurnResult(
             turn=world.turn,
-            applied=applied,
-            rejected=rejected,
+            applied=self._applied,
+            rejected=self._rejected,
             events=visible_events(world),
             status=world.status,
         )
+        self._applied = []
+        self._rejected = []
+        return result
+
+    def step(self, purchases: list[str]) -> TurnResult:
+        self._require_running()
+        if isinstance(purchases, str):
+            purchases = [purchases]
+        for item in purchases or []:
+            self.buy(item)
+        return self.end_turn()
 
     def snapshot(self) -> World:
         return copy.deepcopy(self.world)
 
     def restore(self, snap: World) -> None:
         self.world = copy.deepcopy(snap)
+        self._applied = []
+        self._rejected = []
