@@ -16,6 +16,9 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+llm = [
+    "verifiers>=0.5.1",
+]
 rl = [
     "gymnasium>=1.4.0",
     "sb3-contrib>=2.9.2",
@@ -28,3 +31,6 @@ addopts = "-m 'not slow'"
 
 [tool.uv]
 default-groups = ["dev", "rl"]
+
+[tool.uv.build-backend]
+module-name = ["outbreak", "outbreak_pathogen"]

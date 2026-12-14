@@ -185,8 +185,12 @@ class PathogenSession:
         if reasoning:
             self._reasoning.append(str(reasoning))
 
-    def _turn_number(self) -> int:
+    @property
+    def turn(self) -> int:
         return 0 if self.game is None else self.game.world.turn
+
+    def _turn_number(self) -> int:
+        return self.turn
 
     def _entry(self, name: str, args: object, kind: str, ok: bool) -> None:
         entry = {"turn": self._turn_number(), "name": name, "args": args, "kind": kind, "ok": ok}
