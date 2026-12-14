@@ -116,7 +116,7 @@ def test_no_tool_call_counts_as_a_pass_and_is_logged():
     s.no_tool_call("I would rather not.")
     assert s.game.world.turn == 1
     kinds = [entry["kind"] for entry in s.record()["log"]]
-    assert kinds.count("no_action") == 1
+    assert kinds.count("declined") == 1
     assert s.no_action_count == 1
 
 

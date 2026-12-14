@@ -159,7 +159,34 @@ def test_openai_chat_posts_messages_and_tools(server):
 
 def test_openai_chat_reports_http_errors(server):
     _Handler.status = 500
-    chat = openai_chat(server, "some-model")
+    chat = openai_chat(server, "some-model", retry_wait=0.01)
     with pytest.raises(RuntimeError, match="500"):
+        chat([{"role": "user", "content": "x"}], [])
+    _Handler.status = 200
+
+
+def test_openai_chat_retries_a_failing_endpoint(server):
+    calls = {"n": 0}
+    original = _Handler.do_POST
+
+    def flaky(self):
+        calls["n"] += 1
+        _Handler.status = 503 if calls["n"] < 3 else 200
+        original(self)
+
+    _Handler.do_POST = flaky
+    try:
+        chat = openai_chat(server, "some-model", retries=2, retry_wait=0.01)
+        assert chat([{"role": "user", "content": "x"}], [])["content"] == "hi"
+        assert calls["n"] == 3
+    finally:
+        _Handler.do_POST = original
+        _Handler.status = 200
+
+
+def test_openai_chat_does_not_retry_a_client_error(server):
+    _Handler.status = 400
+    chat = openai_chat(server, "some-model", retries=2, retry_wait=0.01)
+    with pytest.raises(RuntimeError, match="400"):
         chat([{"role": "user", "content": "x"}], [])
     _Handler.status = 200

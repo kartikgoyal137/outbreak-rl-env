@@ -53,13 +53,13 @@ Between regions, infection travels along land, air and sea routes. Each route bu
 
 POINTS
 You earn points for each tenfold growth in total cases, for new infections, for deaths, and for each region infected for the first time. Severity multiplies the first two.
-Each trait you buy raises the price of the remaining traits in the same tree by {params.escalation}. Traits cannot be sold or removed. A new trait reaches full effect over {params.ramp_days} days. Against stronger authorities, prices also rise as more of the world is infected. Rarely, you gain a harm trait for free by mutation.
+Each trait you buy raises the price of the remaining traits in the same tree by {params.escalation}. Traits cannot be sold or removed. A new trait reaches full effect over {params.ramp_days} days. Against stronger authorities every price carries a surcharge that grows as more of the world is infected; prices round up to a whole number, so the surcharge adds at least 1 from the first purchase. Rarely, you gain a harm trait for free by mutation.
 
 THE AUTHORITY
 Its surveillance rises every day. You are detected when your visibility exceeds a threshold that falls as surveillance rises. Visibility grows with the infected share of the world, much faster with severity, and fastest with deaths, weighted by each region's importance. Even a pathogen with no severity is found once it is widespread or surveillance is high.
 After detection, and with a delay, the authority:
 - closes a region's airport, port or land border when infection it can observe in a connected region passes a threshold, or world deaths pass a threshold;
-- applies counter-measures in a region against each travel trait you own, and a health response that slows spread and lowers lethality there (stronger in wealthy regions);
+- applies counter-measures in a region against each travel trait you own, each of which slows spread inside that region, and a health response that slows spread and lowers lethality there (stronger in wealthy regions);
 - funds cure research in steps as the outbreak becomes more visible.
 It observes infection only in proportion to its surveillance, so it reacts later while surveillance is low.
 A closed border blocks a route unless you own travel traits for that channel: the first tier lets 15% of traffic through, both tiers 50%.
@@ -162,14 +162,22 @@ def turn_summary(view: dict) -> str:
     return "\n".join(lines)
 
 
-def region_rows(view: dict, regions: list[dict]) -> str:
-    lines = ["id name | infected | dead | borders | government"]
+def route_table(view: dict) -> str:
+    lines = ["channel | from > to | traffic"]
+    for route in view["routes"]:
+        lines.append(f"{route['kind']} | {route['src']} > {route['dst']} | {route['traffic']:.2f}")
+    return "\n".join(lines)
+
+
+def region_rows(view: dict, regions: list[dict], with_actions: bool = False) -> str:
+    lines = ["id name | infected | dead | borders | government" + (" | authority actions" if with_actions else "")]
     for r in regions:
         population = max(1, r["population"])
         lines.append(
             f"{r['id']} {r['name']} | {r['infected']:,} ({r['infected'] / population:.1%}) | "
             f"{r['dead']:,} ({r['dead'] / population:.1%}) | "
             f"{_borders(r)} | {'standing' if r['standing'] else 'collapsed'}"
+            + (f" | {', '.join(r['actions']) or '-'}" if with_actions else "")
         )
     return "\n".join(lines)
 
@@ -237,7 +245,7 @@ def full_report(view: dict) -> str:
     return "\n\n".join(
         [
             turn_summary(view),
-            region_rows(view, view["regions"]),
+            region_rows(view, view["regions"], with_actions=True),
             owned_rows(view),
             shop_rows(view),
         ]

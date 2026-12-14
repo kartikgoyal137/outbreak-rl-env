@@ -1,4 +1,5 @@
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -55,19 +56,27 @@ def run_episode(session: PathogenSession, chat: ChatFn, max_model_calls: int = 6
         reply = dict(reply)
         reply.setdefault("role", "assistant")
         messages.append(reply)
-        calls = reply.get("tool_calls") or []
+        raw_calls = reply.get("tool_calls")
+        content = reply.get("content") if isinstance(reply.get("content"), str) else None
+        calls = raw_calls if isinstance(raw_calls, list) else []
         if not calls:
-            report = session.no_tool_call(reply.get("content") if isinstance(reply.get("content"), str) else None)
+            kind = "malformed" if raw_calls else "declined"
+            if raw_calls:
+                reply.pop("tool_calls", None)
+            report = session.no_tool_call(content, kind=kind)
             messages.append({"role": "user", "content": f"{NO_TOOL_NOTE}\n\n{report}"})
             continue
         session.note_reasoning(_reasoning(reply))
         for index, item in enumerate(calls):
-            function = item.get("function") or {} if isinstance(item, dict) else {}
             call_id = item.get("id") if isinstance(item, dict) else None
-            output = session.call(function.get("name", ""), function.get("arguments"))
-            messages.append(
-                {"role": "tool", "tool_call_id": call_id or f"call_{model_calls}_{index}", "content": output}
-            )
+            function = item.get("function") if isinstance(item, dict) else None
+            if not isinstance(call_id, str) or not call_id:
+                call_id = f"call_{model_calls}_{index}"
+            if isinstance(function, dict) and isinstance(function.get("name"), str):
+                output = session.call(function["name"], function.get("arguments"))
+            else:
+                output = session.note_malformed(json.dumps(item, default=str)[:500])
+            messages.append({"role": "tool", "tool_call_id": call_id, "content": output})
     status = session.status if session.game is not None else "not_started"
     return EpisodeResult(
         status=status,
@@ -87,6 +96,8 @@ def openai_chat(
     max_tokens: int | None = None,
     timeout: float = 300.0,
     extra: dict | None = None,
+    retries: int = 2,
+    retry_wait: float = 1.0,
 ) -> ChatFn:
     url = base_url.rstrip("/") + "/chat/completions"
 
@@ -102,18 +113,35 @@ def openai_chat(
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
-        request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers)
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                body = json.loads(response.read())
-        except urllib.error.HTTPError as problem:
-            detail = problem.read().decode(errors="replace")[:500]
-            raise RuntimeError(f"model endpoint returned HTTP {problem.code}: {detail}") from None
-        except urllib.error.URLError as problem:
-            raise RuntimeError(f"could not reach the model endpoint at {url}: {problem.reason}") from None
-        try:
-            return body["choices"][0]["message"]
-        except (KeyError, IndexError, TypeError):
-            raise RuntimeError(f"unexpected response from the model endpoint: {str(body)[:500]}") from None
+        data = json.dumps(payload).encode()
+        problem = "no attempt was made"
+        for attempt in range(max(0, retries) + 1):
+            if attempt:
+                time.sleep(retry_wait * attempt)
+            request = urllib.request.Request(url, data=data, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    body = json.loads(response.read())
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode(errors="replace")[:500]
+                problem = f"model endpoint returned HTTP {error.code}: {detail}"
+                if error.code == 429 or error.code >= 500:
+                    continue
+                break
+            except urllib.error.URLError as error:
+                problem = f"could not reach the model endpoint at {url}: {error.reason}"
+                continue
+            except (TimeoutError, ConnectionError, OSError) as error:
+                problem = f"connection to the model endpoint failed: {error}"
+                continue
+            except ValueError:
+                problem = "the model endpoint returned a response that is not JSON"
+                continue
+            try:
+                return body["choices"][0]["message"]
+            except (KeyError, IndexError, TypeError):
+                problem = f"unexpected response from the model endpoint: {str(body)[:500]}"
+                break
+        raise RuntimeError(problem)
 
     return chat

@@ -78,7 +78,8 @@ class PathogenSession:
         self.game: Game | None = None
         self.inspections_used = 0
         self.calls_this_turn = 0
-        self.no_action_count = 0
+        self.declined_count = 0
+        self.malformed_count = 0
         self.turn_log: list[dict] = []
         self._log: list[dict] = []
         self._turns: list[list[str]] = []
@@ -96,20 +97,34 @@ class PathogenSession:
             max_calls_per_turn=record["max_calls_per_turn"],
             params=params,
         )
+        log = [dict(entry) for entry in record["log"]]
         if record["start_region"] is not None:
             session.game = Game.new(session.map_seed, session.level, record["start_region"], params)
-            for purchases in record["turns"]:
+            for number, purchases in enumerate(record["turns"]):
                 for trait in purchases:
                     session.game.buy(trait)
-                session.game.end_turn()
+                result = session.game.end_turn()
+                session.turn_log.append(
+                    record_turn(
+                        session.game,
+                        result,
+                        extras={
+                            "summary": None,
+                            "tool_calls": [entry for entry in log if entry["turn"] == number],
+                            "reasoning": None,
+                        },
+                    )
+                )
             for trait in record["current"]:
                 session.game.buy(trait)
         session._turns = [list(p) for p in record["turns"]]
         session._current = list(record["current"])
         session.inspections_used = record["inspections_used"]
         session.calls_this_turn = record["calls_this_turn"]
-        session.no_action_count = record["no_action_count"]
-        session._log = [dict(entry) for entry in record["log"]]
+        session.declined_count = record["declined_count"]
+        session.malformed_count = record["malformed_count"]
+        session._log = log
+        session._turn_calls = [entry for entry in log if entry["turn"] == session.turn]
         return session
 
     def record(self) -> dict:
@@ -124,8 +139,24 @@ class PathogenSession:
             "current": list(self._current),
             "inspections_used": self.inspections_used,
             "calls_this_turn": self.calls_this_turn,
-            "no_action_count": self.no_action_count,
+            "declined_count": self.declined_count,
+            "malformed_count": self.malformed_count,
             "log": [dict(entry) for entry in self._log],
+        }
+
+    @property
+    def no_action_count(self) -> int:
+        return self.declined_count + self.malformed_count
+
+    def counts(self) -> dict[str, int]:
+        kinds = [entry["kind"] for entry in self._log]
+        return {
+            "declined": self.declined_count,
+            "malformed": self.malformed_count,
+            "invalid_calls": kinds.count("invalid"),
+            "rejected_purchases": kinds.count("rejected"),
+            "inspections": kinds.count("inspection"),
+            "over_cap_calls": kinds.count("over_cap"),
         }
 
     @property
@@ -166,6 +197,7 @@ class PathogenSession:
             "Act only through the tools: buy_trait as many times as you can afford, then end_turn.\n"
             "First, call choose_start with the id of the region where the outbreak begins.\n\n"
             f"MAP\n{text.map_overview(self.view())}\n"
+            + (f"\nROUTES\n{text.route_table(self.view())}\n" if self.mode == "full" else "")
         )
 
     def write_log(self, path: str | Path, player: str) -> None:
@@ -176,6 +208,7 @@ class PathogenSession:
             mode=self.mode,
             inspection_cap=self.inspection_cap,
             no_action_count=self.no_action_count,
+            counts=self.counts(),
             reward=self.reward(),
             status=self.status,
         )
@@ -211,6 +244,10 @@ class PathogenSession:
     def _region_id(self, args: dict) -> int | str:
         value = args.get("region_id")
         count = len(self.preview.regions)
+        if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+            value = int(value.strip())
+        elif isinstance(value, float) and value.is_integer():
+            value = int(value)
         if isinstance(value, bool) or not isinstance(value, int):
             return f"region_id must be a whole number from 0 to {count - 1}."
         if not 0 <= value < count:
@@ -259,14 +296,42 @@ class PathogenSession:
         self.game = Game.new(self.map_seed, self.level, region_id, self.params)
         self.calls_this_turn = 0
 
-    def no_tool_call(self, reply: str | None = None) -> str:
+    def no_tool_call(self, reply: str | None = None, kind: str = "declined") -> str:
         if self.done:
             return self._game_over_text()
-        self.no_action_count += 1
-        self._entry("", {"reply": reply or ""}, "no_action", False)
+        if kind == "malformed":
+            self.malformed_count += 1
+        else:
+            kind = "declined"
+            self.declined_count += 1
+        self._entry("", {"reply": (reply or "")[:4000]}, kind, False)
         if self.game is None:
             self._start(0)
         return self._end_turn()
+
+    def note_malformed(self, reply: str | None = None, quiet: bool = False) -> str:
+        if self.done:
+            return self._game_over_text()
+        self.malformed_count += 1
+        self._entry("", {"reply": (reply or "")[:4000]}, "malformed", False)
+        message = (
+            "Your action could not be read as JSON, so nothing was run. "
+            'Use double quotes and no trailing commas, for example {"tool": "end_turn"}.'
+        )
+        if quiet:
+            return message
+        return f"{message}{self._after_call()}"
+
+    def _after_call(self) -> str:
+        self.calls_this_turn += 1
+        if self.calls_this_turn < self.max_calls_per_turn or self.done:
+            return ""
+        if self.game is None:
+            self._start(0)
+            note = "Too many calls without choosing a start; the outbreak was started in region 0 and the turn ended."
+        else:
+            note = "Too many calls this turn; the turn was ended for you."
+        return f"\n\n{note}\n{self._end_turn()}"
 
     def _inspect(self, name: str, args: dict) -> tuple[str, str, bool]:
         if self.mode == "full":
@@ -359,10 +424,4 @@ class PathogenSession:
             calls.append(entry)
             if name == "end_turn" and ok:
                 return output
-        if self.game is None:
-            return output
-        self.calls_this_turn += 1
-        if self.calls_this_turn >= self.max_calls_per_turn and not self.done:
-            report = self._end_turn()
-            return f"{output}\n\nToo many calls this turn; the turn was ended for you.\n{report}"
-        return output
+        return f"{output}{self._after_call()}"

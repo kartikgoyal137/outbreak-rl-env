@@ -32,11 +32,18 @@ class OutbreakConfig(vf.TasksetConfig):
             raise ValueError("levels must be a non-empty list of integers from 0 to 9")
         return value
 
-    @field_validator("inspection_cap", "max_replies")
+    @field_validator("inspection_cap")
     @classmethod
     def _not_negative(cls, value: int) -> int:
         if value < 0:
             raise ValueError("must not be negative")
+        return value
+
+    @field_validator("max_replies")
+    @classmethod
+    def _at_least_one(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("must be at least 1")
         return value
 
 
@@ -59,6 +66,7 @@ def session_for(data: OutbreakData) -> PathogenSession:
 
 def record_outcome(trace, session: PathogenSession, replies: int, truncated: bool) -> None:
     won = session.status == "won"
+    counts = session.counts()
     trace.record_reward("win", session.reward(), 1.0)
     trace.record_metrics(
         {
@@ -66,6 +74,13 @@ def record_outcome(trace, session: PathogenSession, replies: int, truncated: boo
             "turns": float(session.turn),
             "replies": float(replies),
             "no_action_replies": float(session.no_action_count),
+            "declined_replies": float(counts["declined"]),
+            "malformed_replies": float(counts["malformed"]),
+            "invalid_calls": float(counts["invalid_calls"]),
+            "rejected_purchases": float(counts["rejected_purchases"]),
+            "inspections": float(counts["inspections"]),
+            "over_cap_calls": float(counts["over_cap_calls"]),
+            "clean_win": float(won and counts["declined"] == 0),
             "truncated": float(truncated),
             "level": float(session.level),
         }
