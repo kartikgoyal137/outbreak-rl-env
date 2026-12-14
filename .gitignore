@@ -6,3 +6,6 @@ runs/
 docs/
 .superpowers/
 *.md
+!README.md
+dist/
+outputs/

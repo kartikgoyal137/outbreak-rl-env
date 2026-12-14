@@ -2,11 +2,13 @@ import glob
 import json
 import os
 import subprocess
+import time
 
 import modal
 
-MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
-URL = "https://kartikcodes137--outbreak-vllm-vllm.us-east.modal.direct"
+MODEL = "Qwen/Qwen4-35B-A3B-FP8"
+URL = os.environ.get("OUTBREAK_VLLM_URL", "").rstrip("/")
+SECRET = os.environ.get("OUTBREAK_VLLM_SECRET", "outbreak-vllm")
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -53,39 +55,52 @@ def summarise(run_dir: str) -> str:
 
 @app.function(
     image=image,
-    secrets=[modal.Secret.from_name("oncall-vllm")],
+    secrets=[modal.Secret.from_name(SECRET), modal.Secret.from_dict({"OUTBREAK_VLLM_URL": URL})],
     volumes={"/runs": runs},
-    timeout=90 * 60,
+    timeout=6 * 60 * 60,
     cpu=4,
     memory=4096,
 )
-def evaluate(tag: str, levels: str = "0", n_tasks: int = 6, concurrency: int = 3, mode: str = "tools", max_replies: int = 150) -> str:
+def evaluate(
+    tag: str, levels: str = "0", n_tasks: int = 6, concurrency: int = 3, mode: str = "tools",
+    max_replies: int = 150, effort: str = "low", max_tokens: int = 4096, skip: int = 0,
+) -> str:
+    url = os.environ.get("OUTBREAK_VLLM_URL", "")
+    if not url:
+        raise RuntimeError("set OUTBREAK_VLLM_URL to the deployed server URL before running")
     out = f"/runs/llm/{tag}"
     subprocess.run(
         [
             "sh", "-c",
-            f'for i in $(seq 1 240); do [ "$(curl -s -o /dev/null -w %{{http_code}} '
-            f'-H "Authorization: Bearer $VLLM_API_KEY" {URL}/v1/models)" = 200 ] && exit 0; sleep 10; done; exit 1',
+            f'for i in $(seq 1 420); do [ "$(curl -s -o /dev/null -w %{{http_code}} '
+            f'-H "Authorization: Bearer $VLLM_API_KEY" {url}/v1/models)" = 200 ] && exit 0; sleep 10; done; exit 1',
         ],
         check=True,
     )
     command = [
         "vf-run", "outbreak-pathogen", "-m", MODEL, "-n", str(n_tasks), "-r", "1", "-c", str(concurrency),
-        "--client.base-url", f"{URL}/v1", "--client.api-key-var", "VLLM_API_KEY",
+        "--select.skip", str(skip),
+        "--client.base-url", f"{url}/v1", "--client.api-key-var", "VLLM_API_KEY",
         "--env.player.harness.id", "null", "--env.player.runtime.type", "subprocess",
         "--env.taskset.split", "eval", "--env.taskset.mode", mode,
         "--env.taskset.max-replies", str(max_replies),
         "--env.taskset.levels", *levels.split(","),
-        "--sampling.max-tokens", "1024", "--sampling.temperature", "0.6",
+        "--sampling.max-tokens", str(max_tokens), "--sampling.temperature", "1.0", "--sampling.top-p", "0.95",
+        "--sampling.reasoning-effort", effort,
         "-o", out,
     ]
+    started = time.time()
     result = subprocess.run(command, cwd="/tmp", env=os.environ, capture_output=True, text=True)
+    minutes = (time.time() - started) / 60
     summary = summarise(out)
     runs.commit()
     tail = (result.stdout + result.stderr)[-1500:]
-    return f"exit {result.returncode}\n{summary}\n--- vf-run output tail ---\n{tail}"
+    return f"exit {result.returncode}; games took {minutes:.1f} min\n{summary}\n--- vf-run output tail ---\n{tail}"
 
 
 @app.local_entrypoint()
-def main(tag: str = "test", levels: str = "0", n_tasks: int = 6, concurrency: int = 3, mode: str = "tools", max_replies: int = 150):
-    print(evaluate.remote(tag, levels, n_tasks, concurrency, mode, max_replies))
+def main(
+    tag: str = "test", levels: str = "0", n_tasks: int = 6, concurrency: int = 3, mode: str = "tools",
+    max_replies: int = 150, effort: str = "low", max_tokens: int = 4096, skip: int = 0,
+):
+    print(evaluate.remote(tag, levels, n_tasks, concurrency, mode, max_replies, effort, max_tokens, skip))
