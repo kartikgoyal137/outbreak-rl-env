@@ -22,13 +22,13 @@ def main(argv: list[str] | None = None) -> int:
     if not readme.exists():
         print("README.md is missing at the repository root", file=sys.stderr)
         return 1
-    (target / "src").mkdir(parents=True, exist_ok=True)
+    target.mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "hub" / "pyproject.toml", target / "pyproject.toml")
     shutil.copy(readme, target / "README.md")
     for module in MODULES:
         shutil.copytree(
             ROOT / "src" / module,
-            target / "src" / module,
+            target / module,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
     print(target)
