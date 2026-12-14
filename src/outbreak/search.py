@@ -64,9 +64,30 @@ def _channels_into_unreached(world: World) -> tuple[str, ...]:
     return tuple(sorted(kinds))
 
 
+FIT_TAGS = {"cold": "cold", "heat": "hot", "wealth": "wealthy", "rural": "rural"}
+MIN_TAG_SHARE = 0.2
+
+
+def _worthwhile(world: World, trait: str) -> bool:
+    tag = FIT_TAGS.get(trait.split("_")[0])
+    if tag is None:
+        return True
+    healthy = sum(r.healthy for r in world.regions)
+    if healthy <= 0:
+        return False
+    tagged = sum(
+        r.healthy
+        for r in world.regions
+        if tag in (r.climate.value, r.wealth.value, r.setting.value)
+    )
+    return tagged / healthy >= MIN_TAG_SHARE
+
+
 def plan_purchase(world: World, plan: Plan) -> str | None:
     pathogen = world.pathogen
-    available = [(trait, cost) for trait, cost, ok in shop(world) if ok]
+    available = [
+        (trait, cost) for trait, cost, ok in shop(world) if ok and _worthwhile(world, trait)
+    ]
     if not available:
         return None
 

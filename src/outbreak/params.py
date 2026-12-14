@@ -35,7 +35,7 @@ def make_level(index: int) -> Level:
     t = index / 9
     return Level(
         index=index,
-        surveillance_start=_lerp(0.12, 0.27, t),
+        surveillance_start=_lerp(0.16, 0.27, t),
         surveillance_growth=_lerp(0.002, 0.004, t),
         research_speed=_lerp(0.7, 2.4, t),
         closure_air=_lerp(0.20, 0.13, t),

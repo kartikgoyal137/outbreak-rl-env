@@ -6,7 +6,7 @@ from outbreak.params import make_level
 
 def test_level_endpoints():
     lo, hi = make_level(0), make_level(9)
-    assert (lo.surveillance_start, hi.surveillance_start) == (0.12, 0.27)
+    assert (lo.surveillance_start, hi.surveillance_start) == (0.16, 0.27)
     assert (lo.reaction_delay, hi.reaction_delay) == (14, 5)
     assert make_level(2).cost_inflation == 0.0 and make_level(3).cost_inflation == 0.03
     assert make_level(9).cost_inflation == 0.25
