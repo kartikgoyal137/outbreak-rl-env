@@ -1,4 +1,5 @@
 import copy
+import operator
 from dataclasses import dataclass
 
 from outbreak.authority import run_research, run_rules, update_surveillance_and_detection
@@ -16,6 +17,7 @@ from outbreak.rules import (
 )
 from outbreak.shop import current_price, rejection_reason, shop
 from outbreak.traits import TRAITS
+from outbreak.view import visible_events
 
 
 @dataclass
@@ -66,11 +68,17 @@ class Game:
         cls, seed: int, level: int, start_region: int, params: Params = DEFAULT_PARAMS
     ) -> "Game":
         world = generate_world(seed, level, params)
-        valid = isinstance(start_region, int) and not isinstance(start_region, bool)
-        if not valid or not 0 <= start_region < len(world.regions):
-            raise ValueError(
-                f"start_region must be a region id from 0 to {len(world.regions) - 1}, got {start_region!r}"
-            )
+        problem = ValueError(
+            f"start_region must be a region id from 0 to {len(world.regions) - 1}, got {start_region!r}"
+        )
+        try:
+            if isinstance(start_region, bool):
+                raise TypeError
+            start_region = operator.index(start_region)
+        except TypeError:
+            raise problem from None
+        if not 0 <= start_region < len(world.regions):
+            raise problem
         infect(world.regions[start_region], params.seed_size)
         world.pathogen.start_region = start_region
         return cls(world)
@@ -89,6 +97,8 @@ class Game:
         world.events_seen = len(world.events)
         applied: list[str] = []
         rejected: list[tuple[str, str]] = []
+        if isinstance(purchases, str):
+            purchases = [purchases]
         for item in purchases or []:
             reason = rejection_reason(world, item)
             if reason is not None:
@@ -110,7 +120,7 @@ class Game:
             turn=world.turn,
             applied=applied,
             rejected=rejected,
-            events=copy.deepcopy(world.events[world.events_seen :]),
+            events=visible_events(world),
             status=world.status,
         )
 

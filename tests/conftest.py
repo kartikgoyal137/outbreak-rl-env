@@ -51,7 +51,15 @@ def set_infected(region: Region, share: float) -> None:
 
 def world_fingerprint(world: World) -> tuple:
     return (
-        tuple((r.healthy, r.infected, r.dead, r.air_open, r.sea_open, r.land_open, r.labs_active) for r in world.regions),
+        tuple(
+            (
+                r.healthy, r.infected, r.dead, r.air_open, r.sea_open, r.land_open, r.labs_active,
+                r.suppression, r.lethality_relief, r.standing, tuple(sorted(r.actions_taken)),
+            )
+            for r in world.regions
+        ),
+        tuple(world.authority.pending),
+        tuple(sorted(world.pathogen.owned_count.items())),
         tuple(rt.exposure for rt in world.routes),
         world.pathogen.points,
         tuple(o.trait_id for o in world.pathogen.owned),

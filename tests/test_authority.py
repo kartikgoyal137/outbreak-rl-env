@@ -163,3 +163,36 @@ def test_reshuffle_lowers_progress(two_regions):
     w.pathogen.requirement_mod = 0.25
     run_research(w)
     assert before == pytest.approx(0.5) and w.authority.progress() == pytest.approx(0.4)
+
+
+def _set_dead(region, share):
+    region.dead = int(region.population * share)
+    region.infected = 0
+    region.healthy = region.population - region.dead
+
+
+def test_dead_share_closure_uses_the_full_threshold(two_regions):
+    w = two_regions
+    w.authority.detected = True
+    _set_dead(w.regions[0], 0.5)
+    for d in (0, 14, 28):
+        w.day = d
+        run_rules(w)
+    assert w.regions[1].land_open is True
+    _set_dead(w.regions[1], 0.45)
+    for d in (30, 44):
+        w.day = d
+        run_rules(w)
+    assert w.regions[1].land_open is False
+
+
+def test_funding_follows_visibility_or_dead_share_not_their_sum(two_regions):
+    w = two_regions
+    w.authority.detected = True
+    for r in w.regions:
+        r.labs_max = 6
+        _set_dead(r, 0.06)
+    for d in range(0, 120):
+        w.day = d
+        run_rules(w)
+    assert [r.labs_active for r in w.regions] == [4, 4]

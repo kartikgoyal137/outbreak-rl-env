@@ -133,3 +133,14 @@ def test_mutation_consumes_one_draw_even_when_it_does_not_fire(two_regions):
     before = w.rng.getstate()
     assert maybe_mutate(w) is None
     assert w.rng.getstate() != before
+
+
+def test_hardening_ramps_in(two_regions):
+    w = two_regions
+    w.pathogen.owned.append(OwnedTrait("hardening_1", day=0))
+    w.day = 0
+    derive_stats(w)
+    assert w.pathogen.drag == 0.0
+    w.day = 5
+    derive_stats(w)
+    assert w.pathogen.drag == pytest.approx(0.075)

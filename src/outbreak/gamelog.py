@@ -70,7 +70,7 @@ def record_turn(game: Game, result: TurnResult, extras: dict | None = None) -> d
             "applied": list(result.applied),
             "rejected": [list(pair) for pair in result.rejected],
         },
-        "events": _plain(result.events),
+        "events": _plain(game.world.events[game.world.events_seen :]),
         "status": result.status.value,
         "true_state": world_to_dict(game.world),
         "view": seat_view(game.world, "pathogen"),

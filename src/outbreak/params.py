@@ -1,3 +1,4 @@
+import operator
 from dataclasses import dataclass
 
 
@@ -23,7 +24,13 @@ def _lerp(lo: float, hi: float, t: float) -> float:
 
 
 def make_level(index: int) -> Level:
-    if not isinstance(index, int) or not 0 <= index <= 9:
+    try:
+        if isinstance(index, bool):
+            raise TypeError
+        index = operator.index(index)
+    except TypeError:
+        raise ValueError(f"level must be an integer from 0 to 9, got {index!r}") from None
+    if not 0 <= index <= 9:
         raise ValueError(f"level must be an integer from 0 to 9, got {index!r}")
     t = index / 9
     return Level(

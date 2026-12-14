@@ -88,8 +88,8 @@ def test_restore_replays_identically():
 
     def five_turns():
         out = []
-        for _ in range(5):
-            g.step([])
+        for turn in range(5):
+            g.step(["severity_1", "land_1"] if turn == 1 else [])
             out.append(world_fingerprint(g.world))
         return out
 
@@ -169,3 +169,34 @@ def test_population_conserved_through_a_full_game(seed):
         g.step([])
     for r in g.world.regions:
         r.check()
+
+
+def test_turn_result_events_hide_research_funding():
+    g = Game.new(2, 9, 0)
+    g.world.pathogen.points = 500
+    results = [g.step(["severity_1", "severity_2", "severity_3", "lethality_1"])]
+    while not g.done:
+        results.append(g.step([]))
+    assert any(str(e["detail"]).startswith("fund:") for e in g.world.events)
+    assert not any(str(e["detail"]).startswith("fund:") for r in results for e in r.events)
+
+
+def test_bare_string_is_one_purchase():
+    g = Game.new(1, 0, 0)
+    r = g.step("severity_1")
+    assert r.applied == ["severity_1"] and r.rejected == []
+
+
+class _IndexLike:
+    def __init__(self, value):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
+def test_integer_like_start_region_and_level_are_accepted():
+    g = Game.new(1, _IndexLike(2), _IndexLike(3))
+    assert g.world.pathogen.start_region == 3 and g.world.level == 2
+    with pytest.raises(ValueError):
+        Game.new(1, 0, True)

@@ -44,7 +44,7 @@ def derive_stats(world: World) -> None:
         for tag, delta in trait.d_fit:
             fit[tag] += delta * scale
         requirement_mod += trait.d_requirement
-        drag += trait.d_drag
+        drag += trait.d_drag * scale
     pathogen.infectivity = infectivity
     pathogen.severity = severity
     pathogen.lethality = lethality

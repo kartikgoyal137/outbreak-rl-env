@@ -15,6 +15,10 @@ def _visible_event(event: dict) -> bool:
     return event.get("type") != "action" or _visible_rule(event.get("detail"))
 
 
+def visible_events(world: World) -> list[dict]:
+    return [copy.deepcopy(e) for e in world.events[world.events_seen :] if _visible_event(e)]
+
+
 def _region_view(region: Region) -> dict:
     return {
         "id": region.id,
@@ -87,9 +91,7 @@ def _pathogen_view(world: World) -> dict:
             {"kind": rt.kind.value, "src": rt.src, "dst": rt.dst, "traffic": rt.traffic}
             for rt in world.routes
         ],
-        "events": [
-            copy.deepcopy(e) for e in world.events[world.events_seen :] if _visible_event(e)
-        ],
+        "events": visible_events(world),
     }
 
 

@@ -109,6 +109,7 @@ def _distance(regions: list[Region], a: int, b: int) -> float:
 
 def generate_world(seed: int, level: int, params: Params = DEFAULT_PARAMS) -> World:
     level_params = make_level(level)
+    level = level_params.index
     rng = random.Random(seed)
     n = rng.randint(30, 40)
     points = _place_points(rng, n)

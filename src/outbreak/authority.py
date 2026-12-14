@@ -91,7 +91,7 @@ def _triggered(world: World, region: Region, neighbours, alarm: float, dead_shar
         threshold = _closure_threshold(world, channel)
         linked = neighbours[channel].get(region.id, ())
         nearby = max((observed_share(world, world.regions[j]) for j in linked), default=0.0)
-        if nearby >= threshold or dead_share >= threshold / 2:
+        if nearby >= threshold or dead_share >= threshold:
             out.append(rule)
     own = observed_share(world, region)
     for counter in COUNTERS.values():
@@ -143,7 +143,7 @@ def run_rules(world: World) -> None:
         return
     neighbours = _neighbours(world)
     dead_share = world.dead_share()
-    alarm = compute_visibility(world) + 2.0 * dead_share
+    alarm = max(compute_visibility(world), dead_share)
     queued = {(rule, region_id) for _, rule, region_id in authority.pending}
     for region in world.regions:
         if not region.standing:
