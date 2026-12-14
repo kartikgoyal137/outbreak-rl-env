@@ -14,7 +14,8 @@ from outbreak.rules import (
     seed_between,
     spread_within,
 )
-from outbreak.traits import TRAITS, price
+from outbreak.shop import current_price, rejection_reason, shop
+from outbreak.traits import TRAITS
 
 
 @dataclass
@@ -52,29 +53,6 @@ def advance_day(world: World) -> None:
     world.day += 1
 
 
-def current_price(world: World, trait_id: str) -> int:
-    return price(
-        TRAITS[trait_id],
-        world.pathogen,
-        world.params,
-        world.authority.params,
-        world.infected_share(),
-    )
-
-
-def rejection_reason(world: World, trait_id: object) -> str | None:
-    if not isinstance(trait_id, str) or trait_id not in TRAITS:
-        return "unknown_trait"
-    pathogen = world.pathogen
-    if pathogen.owns(trait_id):
-        return "already_owned"
-    if not all(pathogen.owns(req) for req in TRAITS[trait_id].requires):
-        return "missing_prerequisite"
-    if pathogen.points < current_price(world, trait_id):
-        return "unaffordable"
-    return None
-
-
 class Game:
     def __init__(self, world: World) -> None:
         self.world = world
@@ -102,13 +80,7 @@ class Game:
         return self.world.status is not Status.RUNNING
 
     def shop(self) -> list[tuple[str, int, bool]]:
-        world = self.world
-        out = []
-        for trait_id in TRAITS:
-            if world.pathogen.owns(trait_id):
-                continue
-            out.append((trait_id, current_price(world, trait_id), rejection_reason(world, trait_id) is None))
-        return out
+        return shop(self.world)
 
     def step(self, purchases: list[str]) -> TurnResult:
         world = self.world

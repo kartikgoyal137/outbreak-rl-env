@@ -179,6 +179,10 @@ def generate_world(seed: int, level: int, params: Params = DEFAULT_PARAMS) -> Wo
         regions=regions,
         routes=builder.routes,
         pathogen=Pathogen(points=params.start_points),
-        authority=Authority(params=level_params, research_requirement=params.base_requirement),
+        authority=Authority(
+            params=level_params,
+            surveillance=level_params.surveillance_start,
+            research_requirement=params.base_requirement,
+        ),
         rng=rng,
     )
