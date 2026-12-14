@@ -54,8 +54,9 @@ def test_non_string_purchase_is_rejected_not_raised():
 def test_second_purchase_in_a_tree_costs_more():
     g = Game.new(1, 0, 0)
     g.world.pathogen.points = 13.0
-    r = g.step(["land_1", "sea_1"])
-    assert r.applied == ["land_1", "sea_1"] and g.world.pathogen.points < 1.5
+    assert g.buy("land_1") is None and g.buy("sea_1") is None
+    assert g.world.pathogen.points == 13.0 - 5 - 7
+    assert g.end_turn().applied == ["land_1", "sea_1"]
     assert g.world.pathogen.owned_count["spread"] == 2
 
 

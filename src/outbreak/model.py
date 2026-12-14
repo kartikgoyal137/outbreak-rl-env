@@ -134,6 +134,7 @@ class Pathogen:
     requirement_mod: float = 0.0
     drag: float = 0.0
     visibility: float = 0.0
+    income_mark: float = 1.0
 
     def owns(self, trait_id: str) -> bool:
         return any(o.trait_id == trait_id for o in self.owned)

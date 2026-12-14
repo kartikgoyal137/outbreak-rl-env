@@ -57,7 +57,8 @@ class Params:
     base_spread: float = 0.08
     seed_size: int = 10
     base_death: float = 0.01
-    gain_infect: float = 60.0
+    gain_decade: float = 4.0
+    gain_infect: float = 20.0
     gain_death: float = 40.0
     gain_region: float = 1.5
     severity_bonus: float = 0.1

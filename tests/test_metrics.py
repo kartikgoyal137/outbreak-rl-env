@@ -78,7 +78,8 @@ def test_seeded_infections_count_toward_income(two_regions):
     w.regions[0].ever_infected = True
     w.routes[0].exposure = 0.9
     w.pathogen.points = 0.0
+    w.pathogen.income_mark = 10.0
     advance_day(w)
     expected_share = 10 / 2_000_000
     assert w.regions[1].infected >= 10
-    assert w.pathogen.points >= 60.0 * expected_share + 1.5
+    assert w.pathogen.points >= 20.0 * expected_share + 1.5

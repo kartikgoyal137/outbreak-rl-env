@@ -117,7 +117,7 @@ def test_points_income(two_regions):
     w.pathogen.points = 0
     w.pathogen.severity = 5.0
     award_points(w, new_infected=200_000, new_dead=0, new_regions=1)
-    assert w.pathogen.points == pytest.approx(60 * 0.1 * 1.5 + 1.5)
+    assert w.pathogen.points == pytest.approx(20 * 0.1 * 1.5 + 1.5)
 
 
 def test_mutation_always_draws_and_never_raises_prices(two_regions):
@@ -144,3 +144,50 @@ def test_hardening_ramps_in(two_regions):
     w.day = 5
     derive_stats(w)
     assert w.pathogen.drag == pytest.approx(0.075)
+
+
+def test_tenfold_growth_pays_gain_decade(two_regions):
+    w = two_regions
+    infect(w.regions[0], 100)
+    w.pathogen.points = 0
+    award_points(w, 0, 0, 0)
+    assert w.pathogen.points == pytest.approx(4.0)
+    assert w.pathogen.income_mark == pytest.approx(2.0)
+
+
+def test_growth_is_paid_once(two_regions):
+    w = two_regions
+    infect(w.regions[0], 100)
+    w.pathogen.points = 0
+    award_points(w, 0, 0, 0)
+    award_points(w, 0, 0, 0)
+    assert w.pathogen.points == pytest.approx(4.0)
+
+
+def test_severity_multiplies_growth_income(two_regions):
+    w = two_regions
+    infect(w.regions[0], 100)
+    w.pathogen.points = 0
+    w.pathogen.severity = 5.0
+    award_points(w, 0, 0, 0)
+    assert w.pathogen.points == pytest.approx(6.0)
+
+
+def test_deaths_do_not_lower_the_mark(two_regions):
+    w = two_regions
+    infect(w.regions[0], 1000)
+    award_points(w, 0, 0, 0)
+    r = w.regions[0]
+    r.infected -= 900
+    r.dead += 900
+    before = w.pathogen.points
+    award_points(w, 0, 0, 0)
+    assert w.pathogen.points == before
+
+
+def test_the_ten_starting_cases_are_not_paid(two_regions):
+    w = two_regions
+    infect(w.regions[0], 10)
+    w.pathogen.points = 0
+    award_points(w, 0, 0, 0)
+    assert w.pathogen.points == 0

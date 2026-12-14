@@ -116,8 +116,14 @@ def award_points(world: World, new_infected: int, new_dead: int, new_regions: in
     population = world.world_population()
     if population <= 0:
         return
+    bonus = 1.0 + params.severity_bonus * pathogen.severity
+    cases = sum(r.infected + r.dead for r in world.regions)
+    reached = math.log10(max(cases, 1))
+    if reached > pathogen.income_mark:
+        pathogen.points += params.gain_decade * (reached - pathogen.income_mark) * bonus
+        pathogen.income_mark = reached
     pathogen.points += (
-        params.gain_infect * (new_infected / population) * (1.0 + params.severity_bonus * pathogen.severity)
+        params.gain_infect * (new_infected / population) * bonus
         + params.gain_death * (new_dead / population)
         + params.gain_region * new_regions
     )
