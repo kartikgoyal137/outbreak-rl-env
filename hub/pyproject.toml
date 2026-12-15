@@ -1,10 +1,12 @@
 [project]
 name = "outbreak-pathogen"
-version = "0.1.0"
+version = "0.1.2"
 description = "Abstract turn-based outbreak strategy game: plan a 30-turn game from written rules against a scripted authority, across ten difficulty levels."
 readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
-tags = ["multi-turn", "game", "strategy", "long-horizon", "planning", "train", "eval"]
+tags = ["multi-turn", "tool-use", "game", "strategy", "long-horizon", "planning", "synthetic", "v1", "train", "eval"]
 keywords = ["multi-turn", "game", "strategy", "long-horizon", "planning", "reinforcement-learning"]
 authors = [{ name = "Kartik Goyal" }]
 dependencies = ["verifiers>=0.5.1"]

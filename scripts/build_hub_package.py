@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     target.mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "hub" / "pyproject.toml", target / "pyproject.toml")
     shutil.copy(readme, target / "README.md")
+    shutil.copy(ROOT / "LICENSE", target / "LICENSE")
     for module in MODULES:
         shutil.copytree(
             ROOT / "src" / module,

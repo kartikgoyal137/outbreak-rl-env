@@ -119,3 +119,10 @@ The simulator is plain Python with no dependencies and can be used without `veri
 - `outbreak.llm.chat.run_episode` — drives any OpenAI-compatible endpoint with native tool calls.
 - `outbreak.gym_env.OutbreakEnv` — a Gymnasium environment with action masks (install the `rl`
   extra).
+
+## License
+
+Copyright (c) 2026 Kartik Goyal. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- **Noncommercial use only.** Research, education, personal study and hobby use are permitted; commercial use is not. For a commercial licence, contact the author.
+- **Credit is required.** Any copy or modified version you share must keep the `LICENSE` file, including its `Required Notice:` line naming the author. If you use this environment in published work, please cite it as: Kartik Goyal, *Outbreak*, https://github.com/kartikgoyal137/outbreak-rl-env.

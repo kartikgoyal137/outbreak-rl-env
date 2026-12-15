@@ -5,6 +5,8 @@ description = "Turn-based outbreak strategy game simulator for RL training and L
 authors = [
     { name = "kartikgoyal137", email = "kartikcodes137@gmail.com" }
 ]
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = []
 
